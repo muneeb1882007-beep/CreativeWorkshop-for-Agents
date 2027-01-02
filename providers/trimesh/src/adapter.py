@@ -537,6 +537,42 @@ ANIMATION_DROP_CAPS = {
 }
 
 
+def _gltf_media_counts(path: str):
+    if not path or not os.path.isfile(path):
+        return None
+    ext = os.path.splitext(path)[1].lower()
+    try:
+        if ext == ".gltf":
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        elif ext == ".glb":
+            with open(path, "rb") as f:
+                header = f.read(12)
+                if len(header) < 12:
+                    return None
+                magic, version, _length = struct.unpack("<III", header)
+                if magic != 0x46546C67 or version != 2:
+                    return None
+                chunk_header = f.read(8)
+                if len(chunk_header) < 8:
+                    return None
+                chunk_len, chunk_type = struct.unpack("<II", chunk_header)
+                if chunk_type != 0x4E4F534A:
+                    return None
+                data = json.loads(f.read(chunk_len).decode("utf-8"))
+        else:
+            return None
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    anims = data.get("animations")
+    skins = data.get("skins")
+    anim_count = len(anims) if isinstance(anims, list) else 0
+    skin_count = len(skins) if isinstance(skins, list) else 0
+    return (anim_count, skin_count)
+
+
 def invoke(params):
     cap = params["capability"].split("@")[0]
     if cap not in HANDLERS:
@@ -548,7 +584,7 @@ def invoke(params):
     outputs = dict(handler_result) if isinstance(handler_result, dict) else {"value": handler_result}
     if cap in ANIMATION_DROP_CAPS:
         in_path = params.get("inputs", {}).get(primary, {}).get("path", "")
-        out_path = outputs.get("path", "") if isinstance(outputs, dict) else ""
+        out_path = (outputs.get("mesh", {}).get("path") if isinstance(outputs.get("mesh"), dict) else outputs.get("path", "")) if isinstance(outputs, dict) else ""
         in_counts = _gltf_media_counts(in_path)
         out_counts = _gltf_media_counts(out_path)
         if in_counts is not None and out_counts is not None:
@@ -606,37 +642,3 @@ import struct
 
 
 
-def _gltf_media_counts(path: str):
-    if not path or not os.path.isfile(path):
-        return None
-    ext = os.path.splitext(path)[1].lower()
-    try:
-        if ext == ".gltf":
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        elif ext == ".glb":
-            with open(path, "rb") as f:
-                header = f.read(12)
-                if len(header) < 12:
-                    return None
-                magic, version, _length = struct.unpack("<III", header)
-                if magic != 0x46546C67 or version != 2:
-                    return None
-                chunk_header = f.read(8)
-                if len(chunk_header) < 8:
-                    return None
-                chunk_len, chunk_type = struct.unpack("<II", chunk_header)
-                if chunk_type != 0x4E4F534A:
-                    return None
-                data = json.loads(f.read(chunk_len).decode("utf-8"))
-        else:
-            return None
-    except Exception:
-        return None
-    if not isinstance(data, dict):
-        return None
-    anims = data.get("animations")
-    skins = data.get("skins")
-    anim_count = len(anims) if isinstance(anims, list) else 0
-    skin_count = len(skins) if isinstance(skins, list) else 0
-    return (anim_count, skin_count)
